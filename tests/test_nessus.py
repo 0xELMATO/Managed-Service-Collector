@@ -6,7 +6,8 @@ import pytest
 import requests
 from urllib3.exceptions import InsecureRequestWarning
 
-from assessment_collector.nessus import EXPORTS, NessusClient, NessusError
+from assessment_collector.nessus import EXPORTS, NessusClient, NessusCollector, NessusError
+from assessment_collector.utils import normalize_output_tree
 
 
 def response(payload=None, status=200):
@@ -89,3 +90,32 @@ def test_other_warning_categories_are_not_suppressed():
     session.request.side_effect = emit_warning
     with pytest.warns(RuntimeWarning, match="application warning"):
         NessusClient("https://nessus", verify_tls=False, session=session).list_scans()
+
+
+def test_export_names_survive_finalization(tmp_path: Path):
+    session = Mock()
+    download = response()
+    download.iter_content.return_value = [b"report"]
+    session.request.return_value = download
+    client = NessusClient("https://nessus", session=session)
+    collector = NessusCollector(client, tmp_path)
+    scans = [
+        ({"id": 1, "name": "ITQ backend servers (172.26.79.0/24)"}, ["pdf_host", "pdf_plugin"]),
+        ({"id": 2, "name": "Old server range (SJD servers) (172.25.30.0/24)"}, ["pdf_plugin"]),
+        ({"id": 3, "name": "😀" * 130}, ["pdf_host", "pdf_plugin", "csv", "nessus"]),
+    ]
+    with patch.object(client, "start_export", return_value=42), patch.object(client, "wait_for_export"):
+        result = collector.collect(scans)
+
+    assert result.success
+    assert normalize_output_tree(tmp_path) == []
+    assert [path.name for path in result.files[:3]] == [
+        "ITQ_backend_servers_(172.26.79.0_24)_by_host.pdf",
+        "ITQ_backend_servers_(172.26.79.0_24)_by_plugin.pdf",
+        "Old_server_range_(SJD_servers)_(172.25.30.0_24)_by_plugin.pdf",
+    ]
+    for path, key in zip(result.files[3:], scans[2][1], strict=True):
+        spec = EXPORTS[key]
+        assert path.name.endswith(f"_3_{spec.postfix}{spec.extension}")
+        assert len(path.name) <= 71
+        assert path.read_bytes() == b"report"

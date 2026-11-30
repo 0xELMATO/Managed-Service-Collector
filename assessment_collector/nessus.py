@@ -176,7 +176,14 @@ class NessusCollector:
         self.output.mkdir(parents=True, exist_ok=True)
         for scan, formats in selections:
             scan_name = str(scan.get("name") or f"scan_{scan['id']}")
-            safe_name = sanitize_filename(scan_name)
+            # The scan name appears in both the directory and the export filename.
+            max_scan_name = 56
+            safe_name = sanitize_filename(scan_name, max_length=None)
+            if len(safe_name) > max_scan_name:
+                scan_id_suffix = f"_{int(scan['id'])}"
+                safe_name = sanitize_filename(
+                    scan_name, max_length=max_scan_name - len(scan_id_suffix)
+                ) + scan_id_suffix
             scan_dir = self.output / safe_name
             scan_dir.mkdir(parents=True, exist_ok=True)
             exported[scan_name] = []
