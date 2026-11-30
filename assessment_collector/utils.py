@@ -16,7 +16,7 @@ WINDOWS_RESERVED_NAMES = {
 }
 
 
-def sanitize_filename(name: str, fallback: str = "unnamed", max_length: int = 120) -> str:
+def sanitize_filename(name: str, fallback: str = "unnamed", max_length: int | None = 120) -> str:
     """Return a portable Windows/Linux filename while retaining readable punctuation."""
     value = unicodedata.normalize("NFKC", name)
     value = re.sub(r"[<>:\"/\\|?*\x00-\x1f]", "_", value).strip(" ._")
@@ -29,7 +29,7 @@ def sanitize_filename(name: str, fallback: str = "unnamed", max_length: int = 12
 
 def windows_safe_path_name(name: str, max_length: int = 120) -> str:
     path = Path(name)
-    suffix = "".join(path.suffixes)
+    suffix = path.suffix
     stem = name[:-len(suffix)] if suffix else name
     safe_suffix = re.sub(r"[^A-Za-z0-9._-]", "_", suffix)[:20]
     return sanitize_filename(stem, max_length=max(1, max_length - len(safe_suffix))) + safe_suffix
